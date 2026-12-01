@@ -1,4 +1,33 @@
-import {Queue} from "bullmq"; import IORedis from "ioredis";
-const connection=new IORedis(process.env.REDIS_URL??"redis://localhost:6379",{maxRetriesPerRequest:null});
-export const pipelineQueue=new Queue("pipeline-runs",{connection});
-export async function enqueuePipelineRun(pipelineId:string,workspaceId:string){return pipelineQueue.add("execute",{pipelineId,workspaceId},{attempts:3,backoff:{type:"exponential",delay:5000},removeOnComplete:500,removeOnFail:1000});}
+import PgBoss from "pg-boss";
+
+type PipelineJob = { pipelineId: string; workspaceId: string };
+
+const globalForQueue = globalThis as typeof globalThis & {
+  snowbridgeQueue?: PgBoss;
+  snowbridgeQueueReady?: Promise<PgBoss>;
+};
+
+async function getQueue(): Promise<PgBoss> {
+  if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required for the PostgreSQL job queue");
+  if (!globalForQueue.snowbridgeQueueReady) {
+    const boss = globalForQueue.snowbridgeQueue ?? new PgBoss({ connectionString: process.env.DATABASE_URL });
+    globalForQueue.snowbridgeQueue = boss;
+    globalForQueue.snowbridgeQueueReady = (async () => {
+      await boss.start();
+      await boss.createQueue("pipeline-runs");
+      return boss;
+    })();
+  }
+  return globalForQueue.snowbridgeQueueReady;
+}
+
+export async function enqueuePipelineRun(pipelineId: string, workspaceId: string) {
+  const boss = await getQueue();
+  const id = await boss.send(
+    "pipeline-runs",
+    { pipelineId, workspaceId } satisfies PipelineJob,
+    { retryLimit: 3, retryDelay: 5, retryBackoff: true },
+  );
+  if (!id) throw new Error("PIPELINE_JOB_ENQUEUE_FAILED");
+  return { id };
+}

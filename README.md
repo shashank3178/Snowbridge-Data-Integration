@@ -7,17 +7,16 @@ Snowbridge is a multi-tenant data integration control plane built as a modular m
 - PostgreSQL/Prisma models for users, workspaces, memberships, connections, pipelines, runs, API keys, audit events, usage, and billing state
 - Workspace membership and role-check helpers
 - Auth0 SDK middleware and user provisioning
-- Redis/BullMQ queue and worker entry point
+- PostgreSQL-backed durable job queue (pg-boss) and worker; Redis is not required
 - Provider abstraction with an Airbyte Cloud adapter
 - Stripe checkout, customer portal, and signed webhook foundation
 - Initial dashboard, health endpoint, authorization tests, and CI workflow
 
-## Local development (no Docker)
+## Local development (no Docker, no Redis)
 
 ### Prerequisites
 - Node.js 20.11 or newer and npm
 - PostgreSQL 14+ installed and running as a local service
-- Redis 6.2+ installed and running locally (used by BullMQ for background jobs)
 - Auth0 application credentials for sign-in
 - Optional Airbyte and Stripe credentials for those integrations
 
@@ -37,18 +36,19 @@ Choose a strong local password when prompted. If your PostgreSQL installation us
 
    `postgresql://snowbridge:YOUR_LOCAL_PASSWORD@localhost:5432/snowbridge?schema=public`
 
-3. Ensure your local Redis server is running and set `REDIS_URL=redis://localhost:6379`.
-4. Configure Auth0 values in `.env`. Airbyte and Stripe credentials are only needed when testing those integrations.
-5. Install dependencies: `npm install`.
-6. Generate the Prisma client: `npm run db:generate`.
-7. Apply the Prisma schema: `npm run db:migrate`.
-8. Start the web app: `npm run dev`.
-9. In a second terminal, start the background worker: `npm run worker`.
+3. Configure Auth0 values in `.env`. Airbyte and Stripe credentials are only needed when testing those integrations. No Redis configuration or service is needed.
+4. Install dependencies: `npm install`.
+5. Generate the Prisma client: `npm run db:generate`.
+6. Apply the Prisma schema: `npm run db:migrate`.
+7. Start the web app: `npm run dev`.
+8. In a second terminal, start the PostgreSQL-backed background worker: `npm run worker`.
 
 Open `http://localhost:3000`. Health check: `GET /api/health`.
 
+The queue uses the same PostgreSQL database configured by `DATABASE_URL`; pg-boss creates and manages its own queue tables when the application/worker starts.
+
 ### PostgreSQL maintenance
-- Inspect data with `npx prisma studio`.
+- Inspect application data with `npx prisma studio`.
 - Create and apply schema changes with `npm run db:migrate`.
 - Deploy committed migrations with `npm run db:deploy`.
 - Back up the local database with `pg_dump -Fc -d "$DATABASE_URL" -f snowbridge.dump`.
