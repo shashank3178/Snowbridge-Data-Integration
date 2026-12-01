@@ -1,0 +1,9 @@
+import {NextRequest,NextResponse} from "next/server";import Stripe from "stripe";import {getStripeClient} from "@/lib/stripe";import {db} from "@/lib/db";
+export const runtime="nodejs";
+export async function POST(request:NextRequest){const signature=request.headers.get("stripe-signature");const secret=process.env.STRIPE_WEBHOOK_SECRET;if(!signature||!secret)return NextResponse.json({error:"WEBHOOK_NOT_CONFIGURED"},{status:400});let event:Stripe.Event;try{event=getStripeClient().webhooks.constructEvent(await request.text(),signature,secret);}catch{return NextResponse.json({error:"INVALID_WEBHOOK_SIGNATURE"},{status:400});}
+ try{
+  if(event.type==="checkout.session.completed"){const session=event.data.object as Stripe.Checkout.Session;const workspaceId=session.metadata?.workspaceId;const subscriptionId=typeof session.subscription==="string"?session.subscription:session.subscription?.id;if(workspaceId&&subscriptionId)await db.workspace.update({where:{id:workspaceId},data:{stripeSubscriptionId:subscriptionId,subscriptionStatus:"active",planKey:"pro"}});}
+  if(event.type==="customer.subscription.updated"||event.type==="customer.subscription.deleted"){const subscription=event.data.object as Stripe.Subscription;const workspaceId=subscription.metadata.workspaceId;if(workspaceId)await db.workspace.update({where:{id:workspaceId},data:{stripeSubscriptionId:event.type==="customer.subscription.deleted"?null:subscription.id,subscriptionStatus:subscription.status,planKey:event.type==="customer.subscription.deleted"?"free":subscription.metadata.planKey??"pro",currentPeriodEnd:new Date(subscription.current_period_end*1000)}});}
+  return NextResponse.json({received:true});
+ }catch(error){console.error("Stripe webhook processing failed",error);return NextResponse.json({error:"WEBHOOK_PROCESSING_FAILED"},{status:500});}
+}
