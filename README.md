@@ -4,25 +4,54 @@ Snowbridge is a multi-tenant data integration control plane built as a modular m
 
 ## Foundation included
 - Next.js App Router, React, TypeScript, Tailwind CSS
-- PostgreSQL/Prisma models for users, workspaces, memberships, connections, pipelines, runs, and API keys
+- PostgreSQL/Prisma models for users, workspaces, memberships, connections, pipelines, runs, API keys, audit events, usage, and billing state
 - Workspace membership and role-check helpers
-- Auth0 SDK middleware
+- Auth0 SDK middleware and user provisioning
 - Redis/BullMQ queue and worker entry point
 - Provider abstraction with an Airbyte Cloud adapter
-- Initial dashboard and health endpoint
-- Docker Compose for local PostgreSQL and Redis
+- Stripe checkout, customer portal, and signed webhook foundation
+- Initial dashboard, health endpoint, authorization tests, and CI workflow
 
-## Quick start
-1. Install Node.js 20.11+ and Docker.
-2. Copy `.env.example` to `.env` and configure values.
-3. Start services: `docker compose up -d`.
-4. Install: `npm install`.
-5. Generate Prisma client: `npm run db:generate`.
-6. Apply schema: `npm run db:migrate`.
-7. Run web app: `npm run dev`.
-8. Run worker separately: `npm run worker`.
+## Local development (no Docker)
 
-Health: `GET /api/health`.
+### Prerequisites
+- Node.js 20.11 or newer and npm
+- PostgreSQL 14+ installed and running as a local service
+- Redis 6.2+ installed and running locally (used by BullMQ for background jobs)
+- Auth0 application credentials for sign-in
+- Optional Airbyte and Stripe credentials for those integrations
+
+### Create a local PostgreSQL role and database
+Run these commands in a terminal where PostgreSQL client tools are available:
+
+```bash
+createuser --login --pwprompt snowbridge
+createdb --owner=snowbridge snowbridge
+```
+
+Choose a strong local password when prompted. If your PostgreSQL installation uses a different local administration account, run the equivalent `CREATE ROLE` and `CREATE DATABASE` statements using that account.
+
+### Configure and start Snowbridge
+1. Copy the example environment file: `cp .env.example .env`.
+2. Set `DATABASE_URL` in `.env` to the local database, for example:
+
+   `postgresql://snowbridge:YOUR_LOCAL_PASSWORD@localhost:5432/snowbridge?schema=public`
+
+3. Ensure your local Redis server is running and set `REDIS_URL=redis://localhost:6379`.
+4. Configure Auth0 values in `.env`. Airbyte and Stripe credentials are only needed when testing those integrations.
+5. Install dependencies: `npm install`.
+6. Generate the Prisma client: `npm run db:generate`.
+7. Apply the Prisma schema: `npm run db:migrate`.
+8. Start the web app: `npm run dev`.
+9. In a second terminal, start the background worker: `npm run worker`.
+
+Open `http://localhost:3000`. Health check: `GET /api/health`.
+
+### PostgreSQL maintenance
+- Inspect data with `npx prisma studio`.
+- Create and apply schema changes with `npm run db:migrate`.
+- Deploy committed migrations with `npm run db:deploy`.
+- Back up the local database with `pg_dump -Fc -d "$DATABASE_URL" -f snowbridge.dump`.
 
 ## Security requirements
 Resolve authenticated workspace membership at every service boundary before accessing tenant-owned data. Never trust client-provided workspace IDs. Keep Auth0, Airbyte, and Stripe credentials server-side. Store API keys only as hashes and display plaintext once at creation. Verify webhook signatures and avoid logging credentials or connector secrets.
@@ -36,4 +65,4 @@ Resolve authenticated workspace membership at every service boundary before acce
 6. Stripe plans, subscriptions, quotas, billing portal
 7. API key lifecycle, audit trail, admin operations, automated tests, production hardening
 
-**Status:** foundation scaffold. External services require credentials. Production readiness requires completing the roadmap, adding migrations and automated tests, and validating deployment settings.
+**Status:** incremental foundation scaffold. External services require credentials. Production readiness requires completing the roadmap, adding migrations and automated tests, and validating deployment settings.
