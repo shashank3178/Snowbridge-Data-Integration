@@ -33,12 +33,12 @@ async function main() {
       const { pipelineId, workspaceId, runId } = job.data;
       const attempt = job.data.attempt ?? 0;
       const run = await prisma.pipelineRun.findFirst({ where: { id: runId, pipelineId, pipeline: { workspaceId } } });
-      if (!run || run.providerJobId || ["SUCCEEDED", "FAILED", "CANCELLED"].includes(run.status)) continue;
+      if (!run || run.providerJobId || ["SUCCEEDED", "FAILED", "CANCELLED", "RUNNING"].includes(run.status)) continue;
       try {
         const pipeline = await prisma.pipeline.findFirst({ where: { id: pipelineId, workspaceId, status: "ACTIVE" } });
         if (!pipeline?.externalId || !pipeline.providerDeploymentId) throw new Error("PIPELINE_PROVIDER_CONFIGURATION_MISSING");
-        await prisma.pipelineRun.update({ where: { id: runId }, data: { status: "RUNNING", startedAt: run.startedAt ?? new Date(), error: null } });
         const provider = await getWorkspaceAirbyteProvider(workspaceId, pipeline.providerDeploymentId);
+        await prisma.pipelineRun.update({ where: { id: runId }, data: { status: "RUNNING", startedAt: run.startedAt ?? new Date(), error: null } });
         const remoteJob = await provider.triggerSync(pipeline.externalId);
         await prisma.pipelineRun.update({
           where: { id: runId },
