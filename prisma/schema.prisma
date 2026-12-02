@@ -264,3 +264,9 @@ model Notification {
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   @@index([workspaceId, readAt, createdAt])
 }
+
+model WorkerHeartbeat {
+  name       String   @id
+  lastSeenAt DateTime
+  metadata   Json?
+}
