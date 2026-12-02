@@ -105,3 +105,12 @@ Resolve authenticated workspace membership at every service boundary before acce
 - Health check verifies PostgreSQL; monitor the worker process separately with your process supervisor.
 
 Run `npm run typecheck`, `npm run lint`, and `npm test` before review. CI runs Prisma migrations against a disposable PostgreSQL service.
+
+### Rotate Airbyte credential encryption keys
+
+1. Add both old and new base64 32-byte keys to `AIRBYTE_CREDENTIALS_ENCRYPTION_KEYS`, keyed by numeric version (for example `{"1":"OLD_BASE64","2":"NEW_BASE64"}`).
+2. Set `AIRBYTE_CREDENTIALS_ACTIVE_KEY_VERSION=2` and deploy the new environment.
+3. Run `npm run db:rotate-airbyte-credentials` once against the production database.
+4. Verify all provider deployments use version 2 before removing version 1 from the keyring. Keep the old key available until database backups encrypted with it have expired.
+
+The legacy single-key variable remains supported as version 1 for existing installations.
