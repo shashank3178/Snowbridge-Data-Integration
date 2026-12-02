@@ -1,14 +1,14 @@
 # Snowbridge
 
-Snowbridge is a multi-tenant data integration control plane built as a modular monolith.
+Snowbridge is a multi-tenant data integration control plane built as a modular monolith on top of Airbyte.
 
 ## Foundation included
 - Next.js App Router, React, TypeScript, Tailwind CSS
-- PostgreSQL/Prisma models for users, workspaces, memberships, connections, pipelines, runs, API keys, audit events, usage, and billing state
+- PostgreSQL/Prisma models for users, workspaces, memberships, connections, pipelines, runs, API keys, audit events, usage, billing state, and provider deployments
 - Workspace membership and role-check helpers
 - Auth0 SDK middleware and user provisioning
 - PostgreSQL-backed durable job queue (pg-boss) and worker; Redis is not required
-- Provider abstraction with an Airbyte Cloud adapter
+- Airbyte Cloud provider adapter with encrypted workspace-scoped credentials and connectivity verification
 - Stripe checkout, customer portal, and signed webhook foundation
 - Initial dashboard, health endpoint, authorization tests, and CI workflow
 
@@ -18,7 +18,7 @@ Snowbridge is a multi-tenant data integration control plane built as a modular m
 - Node.js 20.11 or newer and npm
 - PostgreSQL 14+ installed and running as a local service
 - Auth0 application credentials for sign-in
-- Optional Airbyte and Stripe credentials for those integrations
+- An Airbyte Cloud workspace and API application credentials to test the Airbyte provider
 
 ### Create a local PostgreSQL role and database
 Run these commands in a terminal where PostgreSQL client tools are available:
@@ -36,10 +36,10 @@ Choose a strong local password when prompted. If your PostgreSQL installation us
 
    `postgresql://snowbridge:YOUR_LOCAL_PASSWORD@localhost:5432/snowbridge?schema=public`
 
-3. Configure Auth0 values in `.env`. Airbyte and Stripe credentials are only needed when testing those integrations. No Redis configuration or service is needed.
+3. Configure Auth0 values in `.env`. Generate the credential encryption key with `openssl rand -base64 32` and set `AIRBYTE_CREDENTIALS_ENCRYPTION_KEY`. Do not commit `.env` or real credentials.
 4. Install dependencies: `npm install`.
 5. Generate the Prisma client: `npm run db:generate`.
-6. Apply the Prisma schema: `npm run db:migrate`.
+6. Apply committed migrations: `npm run db:deploy` (use `npm run db:migrate` when creating a new local migration).
 7. Start the web app: `npm run dev`.
 8. In a second terminal, start the PostgreSQL-backed background worker: `npm run worker`.
 
@@ -47,22 +47,41 @@ Open `http://localhost:3000`. Health check: `GET /api/health`.
 
 The queue uses the same PostgreSQL database configured by `DATABASE_URL`; pg-boss creates and manages its own queue tables when the application/worker starts.
 
-### PostgreSQL maintenance
-- Inspect application data with `npx prisma studio`.
-- Create and apply schema changes with `npm run db:migrate`.
-- Deploy committed migrations with `npm run db:deploy`.
-- Back up the local database with `pg_dump -Fc -d "$DATABASE_URL" -f snowbridge.dump`.
+## Airbyte Cloud setup
+
+Create an Airbyte application in the Airbyte UI and obtain its client ID and client secret. In Snowbridge, an OWNER or ADMIN can register a Cloud deployment for their workspace by sending:
+
+```http
+POST /api/workspaces/{workspaceId}/provider-deployments
+Content-Type: application/json
+```
+
+```json
+{
+  "name": "Production Airbyte",
+  "mode": "CLOUD",
+  "externalWorkspaceId": "YOUR_AIRBYTE_WORKSPACE_UUID",
+  "clientId": "YOUR_AIRBYTE_CLIENT_ID",
+  "clientSecret": "YOUR_AIRBYTE_CLIENT_SECRET"
+}
+```
+
+The API encrypts credentials using AES-256-GCM before saving them. The encryption key must be a base64-encoded 32-byte value and must remain stable across restarts and backups. Do not rotate it without a credential re-encryption plan.
+
+Test the deployment with `POST /api/workspaces/{workspaceId}/provider-deployments/{deploymentId}/test`. List connector definitions with `GET /api/workspaces/{workspaceId}/provider-deployments/{deploymentId}/connectors`.
+
+Self-managed mode is represented in the data model but is not enabled by the API yet. It will be enabled after outbound URL/SSRF protections and self-managed authentication behavior are implemented.
 
 ## Security requirements
 Resolve authenticated workspace membership at every service boundary before accessing tenant-owned data. Never trust client-provided workspace IDs. Keep Auth0, Airbyte, and Stripe credentials server-side. Store API keys only as hashes and display plaintext once at creation. Verify webhook signatures and avoid logging credentials or connector secrets.
 
 ## Roadmap
-1. Foundation and local development
-2. Auth0 authentication, user provisioning, workspace onboarding
-3. Tenant-safe connection and pipeline APIs
-4. Airbyte connector catalog, connection lifecycle, sync orchestration
+1. Foundation, local development, and workspace-scoped provider deployments
+2. Airbyte Cloud connectivity and connector catalog
+3. Source/destination creation, connection configuration, and sync orchestration
+4. Self-managed Airbyte support behind the same provider interface
 5. Run history, observability, notifications, usage metering
 6. Stripe plans, subscriptions, quotas, billing portal
 7. API key lifecycle, audit trail, admin operations, automated tests, production hardening
 
-**Status:** incremental foundation scaffold. External services require credentials. Production readiness requires completing the roadmap, adding migrations and automated tests, and validating deployment settings.
+**Status:** incremental foundation and first Airbyte Cloud integration milestone. This is not production-ready; review the repository audit and complete the roadmap before production use.
