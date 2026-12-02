@@ -100,7 +100,7 @@ export class AirbyteProvider implements DataIntegrationProvider {
 
   async getConnectorSpecification(type: ConnectorType, definitionId: string): Promise<ProviderConnectorSpec> {
     const plural = type === "source" ? "sources" : "destinations";
-    const data = await this.request<Json>("/connector_specs", { method: "POST", body: JSON.stringify({ workspaceId: this.workspaceId, definitionId, ...(type === "source" ? { sourceType: "" } : { destinationType: "" }) }) });
+    const data = await this.request<Json>("/connector_specs", { method: "POST", body: JSON.stringify({ workspaceId: this.workspaceId, definitionId, configuration: {} }) });
     const spec = (data.connectionSpecification ?? data.spec) as Record<string, unknown> | undefined;
     if (!spec) throw new Error("AIRBYTE_CONNECTOR_SPEC_UNAVAILABLE");
     return { definitionId, connectorType: type, connectionSpecification: spec, documentationUrl: asString(data.documentationUrl) || undefined };

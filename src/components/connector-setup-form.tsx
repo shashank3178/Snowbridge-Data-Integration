@@ -61,6 +61,14 @@ export function ConnectorSetupForm(props: {
     setSaving(true);
     setError("");
     try {
+      const configuration: Record<string, unknown> = { ...values };
+      for (const [key, property] of Object.entries(spec?.connectionSpecification.properties ?? {})) {
+        const type = Array.isArray(property.type) ? property.type[0] : property.type;
+        if ((type === "object" || type === "array") && typeof configuration[key] === "string") {
+          try { configuration[key] = JSON.parse(configuration[key] as string); }
+          catch { throw new Error(`INVALID_JSON_CONFIGURATION:${key}`); }
+        }
+      }
       const response = await fetch(`/api/workspaces/${props.workspaceId}/connections`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -69,7 +77,7 @@ export function ConnectorSetupForm(props: {
           providerDeploymentId: props.deploymentId,
           connectorType: props.connectorType === "sources" ? "SOURCE" : "DESTINATION",
           connectorDefinitionId: props.definitionId,
-          configuration: values,
+          configuration,
         }),
       });
       const body = await response.json();
@@ -97,7 +105,7 @@ export function ConnectorSetupForm(props: {
       const type = Array.isArray(property.type) ? property.type[0] : property.type;
       if (type === "boolean") return <label key={key} className="flex items-center gap-3 text-sm text-slate-300"><input type="checkbox" checked={Boolean(value)} onChange={e => setValue(key, e.target.checked)} />{label}</label>;
       if (type === "object" || type === "array") return <div key={key}><label className="mb-2 block text-sm text-slate-300">{label}{isRequired ? " *" : ""} (JSON)</label><textarea required={isRequired} rows={4} value={typeof value === "string" ? value : JSON.stringify(value ?? (type === "array" ? [] : {}), null, 2)} onChange={e => setValue(key, e.target.value)} className={common}/></div>;
-      return <div key={key}><label className="mb-2 block text-sm capitalize text-slate-300">{label}{isRequired ? " *" : ""}</label><input required={isRequired} type={property.airbyte_secret ? "password" : type === "integer" || type === "number" ? "number" : "text"} value={value === undefined ? "" : String(value)} onChange={e => setValue(key, type === "integer" ? Number.parseInt(e.target.value, 10) : type === "number" ? Number(e.target.value) : e.target.value)} className={common}/>{property.description ? <p className="mt-1 text-xs text-slate-500">{property.description}</p> : null}</div>;
+      return <div key={key}><label className="mb-2 block text-sm capitalize text-slate-300">{label}{isRequired ? " *" : ""}</label><input required={isRequired} type={property.airbyte_secret ? "password" : type === "integer" || type === "number" ? "number" : "text"} value={value === undefined ? "" : String(value)} onChange={e => setValue(key, e.target.value === "" ? undefined : type === "integer" ? Number.parseInt(e.target.value, 10) : type === "number" ? Number(e.target.value) : e.target.value)} className={common}/>{property.description ? <p className="mt-1 text-xs text-slate-500">{property.description}</p> : null}</div>;
     })}
     {error ? <p role="alert" className="text-sm text-rose-300">{error}</p> : null}
     <button disabled={saving} className="rounded-lg bg-cyan-400 px-4 py-2.5 text-sm font-semibold text-slate-950 disabled:opacity-50">{saving ? "Creating…" : "Create connection"}</button>

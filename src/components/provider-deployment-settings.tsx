@@ -68,7 +68,7 @@ export function ProviderDeploymentSettings({ workspaceId }: { workspaceId: strin
     </section>
     <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
       <h2 className="text-lg font-semibold">Configured deployments</h2>
-      <div className="mt-4 space-y-3">{deployments.length ? deployments.map(d => <div key={d.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 p-4"><div><div className="font-medium">{d.name}</div><div className="mt-1 text-xs text-slate-500">{d.mode} · {d.externalWorkspaceId} · {d.status}</div></div><button disabled={busy} onClick={() => test(d.id)} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-200 disabled:opacity-50">Test health</button></div>) : <p className="text-sm text-slate-500">No deployments configured yet.</p>}</div>
+      <div className="mt-4 space-y-3">{deployments.length ? deployments.map(d => <div key={d.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 p-4"><div><div className="font-medium">{d.name}</div><div className="mt-1 text-xs text-slate-500">{d.mode} · {d.externalWorkspaceId} · {d.status}</div><a className="mt-2 inline-block text-xs text-cyan-300 underline" href={`/workspaces/${workspaceId}/providers/${d.id}/connectors`}>Browse connectors</a></div><button disabled={busy} onClick={() => test(d.id)} className="rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-200 disabled:opacity-50">Test health</button></div>) : <p className="text-sm text-slate-500">No deployments configured yet.</p>}</div>
     </section>
   </div>;
 }
