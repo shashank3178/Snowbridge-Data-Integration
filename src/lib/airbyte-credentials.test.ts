@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { decryptAirbyteCredentials, encryptAirbyteCredentials } from "@/lib/airbyte-credentials";
 
 describe("Airbyte credential encryption", () => {

@@ -19,10 +19,7 @@ type DefinitionResponse = {
 };
 
 export class AirbyteApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-  ) {
+  constructor(readonly status: number, readonly code: string) {
     super(code);
     this.name = "AirbyteApiError";
   }
@@ -56,7 +53,7 @@ export class AirbyteProvider implements DataIntegrationProvider {
       body: JSON.stringify({
         client_id: this.credentials.clientId,
         client_secret: this.credentials.clientSecret,
-        grant_type: "client_credentials",
+        "grant-type": "client_credentials",
       }),
       cache: "no-store",
     });
@@ -79,7 +76,6 @@ export class AirbyteProvider implements DataIntegrationProvider {
       cache: "no-store",
     });
 
-    // Airbyte tokens are short-lived. Refresh once on 401, never loop.
     if (response.status === 401) {
       token = await this.accessToken(true);
       response = await this.fetcher(`${this.baseUrl}${path}`, {
