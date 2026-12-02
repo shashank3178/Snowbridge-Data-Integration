@@ -60,5 +60,4 @@ export async function POST(request: NextRequest, { params }: Context) {
     const code = error instanceof Error ? error.message : "PROVIDER_RESOURCE_CREATE_FAILED";
     return NextResponse.json({ error: "PROVIDER_RESOURCE_CREATE_FAILED", code: code.startsWith("AIRBYTE_") ? code : "PROVIDER_REQUEST_FAILED" }, { status: 502 });
   }
-  }
 }
