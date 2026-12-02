@@ -1,7 +1,7 @@
 import PgBoss from "pg-boss";
 
 type PipelineJob = { pipelineId: string; workspaceId: string; runId: string; attempt?: number };
-type PollJob = { workspaceId: string; runId: string; attempt?: number };
+type PollJob = { workspaceId: string; runId: string; attempt?: number; pollCount?: number };
 
 const globalForQueue = globalThis as typeof globalThis & {
   snowbridgeQueue?: PgBoss;
@@ -32,9 +32,9 @@ export async function enqueuePipelineRun(pipelineId: string, workspaceId: string
   return { id };
 }
 
-export async function enqueuePipelineRunPoll(workspaceId: string, runId: string, delayMs = 20_000, attempt = 0) {
+export async function enqueuePipelineRunPoll(workspaceId: string, runId: string, delayMs = 20_000, attempt = 0, pollCount = 0) {
   const boss = await getQueue();
-  const id = await boss.send("pipeline-run-polls", { workspaceId, runId, attempt } satisfies PollJob, {
+  const id = await boss.send("pipeline-run-polls", { workspaceId, runId, attempt, pollCount } satisfies PollJob, {
     startAfter: new Date(Date.now() + delayMs), retryLimit: 0, singletonKey: `${runId}:${attempt}`,
   });
   if (!id) throw new Error("PIPELINE_POLL_ENQUEUE_FAILED");

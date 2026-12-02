@@ -5,7 +5,7 @@ import { enqueuePipelineRunPoll } from "@/lib/queue";
 import { recordUsage } from "@/lib/usage";
 
 type PipelineJob = { pipelineId: string; workspaceId: string; runId: string; attempt?: number };
-type PollJob = { workspaceId: string; runId: string; attempt?: number };
+type PollJob = { workspaceId: string; runId: string; attempt?: number; pollCount?: number };
 const prisma = new PrismaClient();
 const MAX_TRIGGER_ATTEMPTS = 3;
 const MAX_POLL_ATTEMPTS = 8;
@@ -62,6 +62,7 @@ async function main() {
     for (const job of jobs) {
       const { workspaceId, runId } = job.data;
       const attempt = job.data.attempt ?? 0;
+      const pollCount = job.data.pollCount ?? 0;
       const run = await prisma.pipelineRun.findFirst({ where: { id: runId, pipeline: { workspaceId } }, include: { pipeline: true } });
       if (!run || !run.providerJobId || ["SUCCEEDED", "FAILED", "CANCELLED"].includes(run.status)) continue;
       if (Date.now() - run.createdAt.getTime() > 24 * 60 * 60 * 1000) {
@@ -83,11 +84,11 @@ async function main() {
           await prisma.notification.create({ data: { workspaceId, type: "PIPELINE_FAILED", title: "Pipeline run failed", message: `Pipeline "${run.pipeline.name}" did not complete successfully.`, metadata: { pipelineId: run.pipelineId, runId } } });
         } else {
           await prisma.pipelineRun.update({ where: { id: runId }, data: { providerJobStatus: remote.status, lastPolledAt: now, logs: safeLogs } });
-          await enqueuePipelineRunPoll(workspaceId, runId, 20_000, attempt + 1);
+          await enqueuePipelineRunPoll(workspaceId, runId, 20_000, 0, pollCount + 1);
         }
       } catch {
         if (attempt < MAX_POLL_ATTEMPTS) {
-          await enqueuePipelineRunPoll(workspaceId, runId, retryDelay(attempt), attempt + 1);
+          await enqueuePipelineRunPoll(workspaceId, runId, retryDelay(attempt), attempt + 1, pollCount);
         } else {
           await prisma.pipelineRun.update({ where: { id: runId }, data: { status: "FAILED", finishedAt: new Date(), error: "AIRBYTE_JOB_POLL_FAILED" } });
         }
