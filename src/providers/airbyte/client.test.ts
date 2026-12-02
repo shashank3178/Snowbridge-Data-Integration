@@ -52,4 +52,34 @@ describe("Airbyte provider adapters", () => {
     const provider = new AirbyteProvider("w1", { clientId: "id", clientSecret: "secret" });
     await expect(provider.listSourceDefinitions()).resolves.toEqual([{ id: "def-1", name: "Postgres", connectorType: "source", documentationUrl: "https://docs.example.com" }]);
   });
+  it("provisions source and destination resources, creates a connection, and normalizes sync jobs", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ access_token: "token", expires_in: 180 })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ sourceId: "src-1" })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ destinationId: "dst-1" })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ connectionId: "conn-1", status: "active" })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ job: { id: "job-1", status: "pending" } })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ job: { id: "job-1", status: "succeeded", connectionId: "conn-1" } })));
+    vi.stubGlobal("fetch", fetchMock);
+    const provider = new AirbyteProvider("w1", { clientId: "id", clientSecret: "secret" });
+    await expect(provider.createSource({ name: "Postgres source", definitionId: "src-def", configuration: { host: "db" } })).resolves.toMatchObject({ id: "src-1", connectorType: "source" });
+    await expect(provider.createDestination({ name: "Warehouse", definitionId: "dst-def", configuration: { host: "warehouse" } })).resolves.toMatchObject({ id: "dst-1", connectorType: "destination" });
+    await expect(provider.createConnection({ name: "replicate", sourceId: "src-1", destinationId: "dst-1" })).resolves.toMatchObject({ id: "conn-1", status: "active" });
+    await expect(provider.triggerSync("conn-1")).resolves.toMatchObject({ id: "job-1", connectionId: "conn-1" });
+    await expect(provider.getJob("job-1")).resolves.toMatchObject({ id: "job-1", connectionId: "conn-1", status: "succeeded" });
+  });
+
+  it("loads connector specifications from the provider API", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ access_token: "token", expires_in: 180 })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ connectionSpecification: { type: "object", properties: { host: { type: "string" } } } })));
+    vi.stubGlobal("fetch", fetchMock);
+    const provider = new AirbyteProvider("w1", { clientId: "id", clientSecret: "secret" });
+    await expect(provider.getConnectorSpecification("source", "definition-1")).resolves.toMatchObject({
+      definitionId: "definition-1",
+      connectorType: "source",
+      connectionSpecification: { type: "object" },
+    });
+  });
+
 });
