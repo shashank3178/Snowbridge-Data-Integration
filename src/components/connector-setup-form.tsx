@@ -91,7 +91,7 @@ export function ConnectorSetupForm(props: {
   }
 
   if (loading) return <div className="rounded-xl border border-slate-800 p-6 text-sm text-slate-400">Loading connector specification…</div>;
-  if (!spec) return <div className="rounded-xl border border-rose-900 bg-rose-950/20 p-5 text-sm text-rose-300">Could not load this connector's configuration schema. {error}</div>;
+  if (!spec) return <div className="rounded-xl border border-rose-900 bg-rose-950/20 p-5 text-sm text-rose-300">Could not load this connector&apos;s configuration schema. {error}</div>;
   if (createdId) return <div className="rounded-xl border border-emerald-900 bg-emerald-950/20 p-6"><h2 className="font-semibold text-emerald-300">Connection created</h2><p className="mt-2 text-sm text-slate-300">Snowbridge saved the tenant-scoped resource reference.</p><p className="mt-3 break-all font-mono text-xs text-slate-400">{createdId}</p></div>;
 
   return <form onSubmit={submit} className="space-y-5 rounded-2xl border border-slate-800 bg-slate-900/70 p-6">

@@ -68,7 +68,7 @@ export async function POST(request: NextRequest, { params }: Context) {
 
   try {
     const input = parsed.data;
-    let mode = input.mode;
+    const mode = input.mode;
     let baseUrl = "https://api.airbyte.com";
     let externalWorkspaceId: string;
     let credentials: { clientId: string; clientSecret: string };

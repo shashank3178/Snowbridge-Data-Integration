@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 type Deployment = { id: string; name: string; mode: string; status: string; externalWorkspaceId: string; lastVerifiedAt?: string | null };
 type Mode = "MANAGED_CLOUD" | "CLOUD" | "SELF_MANAGED";
@@ -16,13 +16,13 @@ export function ProviderDeploymentSettings({ workspaceId }: { workspaceId: strin
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     const response = await fetch(`/api/workspaces/${workspaceId}/provider-deployments`);
     const body = await response.json();
     if (!response.ok) throw new Error(body.error ?? "PROVIDER_LIST_FAILED");
     setDeployments(body.deployments);
-  }
-  useEffect(() => { refresh().catch(e => setError(e.message)); }, [workspaceId]);
+  }, [workspaceId]);
+  useEffect(() => { refresh().catch(e => setError(e.message)); }, [refresh]);
 
   async function create(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
