@@ -129,19 +129,3 @@ pg_restore --clean --if-exists --no-owner --dbname="$DATABASE_URL" snowbridge-YY
 ```
 
 Back up `AIRBYTE_CREDENTIALS_ENCRYPTION_KEYS` separately from the database. A database backup without the matching encryption key versions cannot recover provider credentials. Test restore procedures regularly and keep secrets in a dedicated secret manager in production.
-
-## Backup and restore
-
-Create a PostgreSQL backup before applying migrations:
-
-```bash
-pg_dump --format=custom --no-owner --file=snowbridge-$(date +%F).dump "$DATABASE_URL"
-```
-
-Restore into an empty database with:
-
-```bash
-pg_restore --clean --if-exists --no-owner --dbname="$DATABASE_URL" snowbridge-YYYY-MM-DD.dump
-```
-
-Back up `AIRBYTE_CREDENTIALS_ENCRYPTION_KEYS` separately from the database. A database backup without the matching encryption key versions cannot recover provider credentials. Test restore procedures regularly and keep secrets in a dedicated secret manager in production.

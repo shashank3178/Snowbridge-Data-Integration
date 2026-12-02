@@ -37,14 +37,24 @@ async function main() {
       try {
         const pipeline = await prisma.pipeline.findFirst({ where: { id: pipelineId, workspaceId, status: "ACTIVE" } });
         if (!pipeline?.externalId || !pipeline.providerDeploymentId) throw new Error("PIPELINE_PROVIDER_CONFIGURATION_MISSING");
+        await prisma.pipelineRun.update({ where: { id: runId }, data: { status: "RUNNING", startedAt: run.startedAt ?? new Date(), error: null } });
         const provider = await getWorkspaceAirbyteProvider(workspaceId, pipeline.providerDeploymentId);
         const remoteJob = await provider.triggerSync(pipeline.externalId);
         await prisma.pipelineRun.update({
           where: { id: runId },
-          data: { status: "RUNNING", startedAt: run.startedAt ?? new Date(), providerJobId: remoteJob.id, providerJobStatus: remoteJob.status, error: null, metadata: { provider: "airbyte", jobType: remoteJob.jobType ?? "sync" } },
+          data: { providerJobId: remoteJob.id, providerJobStatus: remoteJob.status, metadata: { provider: "airbyte", jobType: remoteJob.jobType ?? "sync" } },
         });
-        await enqueuePipelineRunPoll(workspaceId, runId);
       } catch {
+        const latest = await prisma.pipelineRun.findUnique({ where: { id: runId }, select: { status: true, providerJobId: true } });
+        if (latest?.providerJobId) {
+          await enqueuePipelineRunPoll(workspaceId, runId).catch(() => undefined);
+          continue;
+        }
+        if (latest?.status === "RUNNING") {
+          await prisma.pipelineRun.update({ where: { id: runId }, data: { error: "PROVIDER_TRIGGER_REQUIRES_RECONCILIATION" } });
+          await prisma.notification.create({ data: { workspaceId, type: "PIPELINE_RECONCILIATION_REQUIRED", title: "Pipeline needs review", message: "Snowbridge could not confirm whether Airbyte accepted this sync request. Check Airbyte before retrying to avoid duplicate work.", metadata: { pipelineId, runId } } }).catch(() => undefined);
+          continue;
+        }
         if (attempt < MAX_TRIGGER_ATTEMPTS) {
           await prisma.pipelineRun.update({ where: { id: runId }, data: { status: "QUEUED", error: "PROVIDER_TRIGGER_RETRY_SCHEDULED" } });
           await boss.send("pipeline-runs", { pipelineId, workspaceId, runId, attempt: attempt + 1 }, {
@@ -54,7 +64,13 @@ async function main() {
           await prisma.pipelineRun.update({ where: { id: runId }, data: { status: "FAILED", finishedAt: new Date(), error: "PROVIDER_TRIGGER_FAILED" } });
           await prisma.notification.create({ data: { workspaceId, type: "PIPELINE_FAILED", title: "Pipeline run failed", message: "Snowbridge could not start the Airbyte sync after several attempts.", metadata: { pipelineId, runId } } }).catch(() => undefined);
         }
+        continue;
       }
+      await enqueuePipelineRunPoll(workspaceId, runId).catch(async () => {
+        await boss.send("pipeline-run-polls", { workspaceId, runId, attempt: 0, pollCount: 0 }, {
+          startAfter: new Date(Date.now() + 20_000), retryLimit: 0, singletonKey: `${runId}:poll:recovery`,
+        });
+      });
     }
   });
 
