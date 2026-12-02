@@ -23,7 +23,7 @@ export async function POST(_request: Request, { params }: Context) {
   const run = await db.pipelineRun.create({ data: { pipelineId, status: "QUEUED" }, select: { id: true, status: true, createdAt: true } });
   try {
     const job = await enqueuePipelineRun(pipelineId, workspaceId, run.id);
-    await writeAuditEvent({ workspaceId, actorUserId: user.id, action: "pipeline.sync_requested", resourceType: "pipeline", resourceId: pipelineId, metadata: { runId: run.id } });
+    await writeAuditEvent({ workspaceId, actorUserId: user.id, action: "pipeline.sync_requested", resourceType: "pipeline", resourceId: pipelineId, metadata: { runId: run.id } }).catch(() => undefined);
     return NextResponse.json({ run, queueJobId: job.id }, { status: 202 });
   } catch {
     await db.pipelineRun.update({ where: { id: run.id }, data: { status: "FAILED", finishedAt: new Date(), error: "QUEUE_UNAVAILABLE" } });

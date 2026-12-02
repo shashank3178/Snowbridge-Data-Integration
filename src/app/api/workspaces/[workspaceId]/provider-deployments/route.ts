@@ -90,7 +90,7 @@ export async function POST(request: NextRequest, { params }: Context) {
         credentialsCiphertext: encrypted.ciphertext, credentialsIv: encrypted.iv, credentialsAuthTag: encrypted.authTag, credentialKeyVersion: encrypted.keyVersion },
       select: { id: true, name: true, mode: true, baseUrl: true, externalWorkspaceId: true, status: true, createdAt: true },
     });
-    await writeAuditEvent({ workspaceId, actorUserId: user.id, action: "provider_deployment.created", resourceType: "provider_deployment", resourceId: deployment.id, metadata: { mode } });
+    await writeAuditEvent({ workspaceId, actorUserId: user.id, action: "provider_deployment.created", resourceType: "provider_deployment", resourceId: deployment.id, metadata: { mode } }).catch(() => undefined);
     return NextResponse.json({ deployment }, { status: 201 });
   } catch (error) {
     const code = error instanceof Error ? error.message : "PROVIDER_DEPLOYMENT_SAVE_FAILED";

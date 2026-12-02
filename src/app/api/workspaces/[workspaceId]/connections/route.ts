@@ -41,19 +41,24 @@ export async function POST(request: NextRequest, { params }: Context) {
   const rate = await consumeRateLimit(`connections:create:${user.id}`, 20, 60_000);
   if (!rate.allowed) return NextResponse.json({ error: "RATE_LIMITED", retryAfterSeconds: rate.retryAfterSeconds }, { status: 429 });
   const input = parsed.data;
+  let provider: Awaited<ReturnType<typeof getWorkspaceAirbyteProvider>> | undefined;
+  let createdResource: { id: string } | undefined;
   try {
-    const provider = await getWorkspaceAirbyteProvider(workspaceId, input.providerDeploymentId);
+    provider = await getWorkspaceAirbyteProvider(workspaceId, input.providerDeploymentId);
     const resource = input.connectorType === "SOURCE"
       ? await provider.createSource({ name: input.name, definitionId: input.connectorDefinitionId, configuration: input.configuration })
       : await provider.createDestination({ name: input.name, definitionId: input.connectorDefinitionId, configuration: input.configuration });
+    createdResource = resource;
     const connection = await db.connection.create({
       data: { workspaceId, name: input.name, provider: "airbyte", providerDeploymentId: input.providerDeploymentId, connectorType: input.connectorType, connectorDefinitionId: input.connectorDefinitionId, externalId: resource.id, status: "ACTIVE" },
       select: { id: true, name: true, connectorType: true, providerDeploymentId: true, status: true, createdAt: true },
     });
-    await writeAuditEvent({ workspaceId, actorUserId: user.id, action: "connection.created", resourceType: input.connectorType.toLowerCase(), resourceId: connection.id });
+    await writeAuditEvent({ workspaceId, actorUserId: user.id, action: "connection.created", resourceType: input.connectorType.toLowerCase(), resourceId: connection.id }).catch(() => undefined);
     return NextResponse.json({ connection }, { status: 201 });
   } catch (error) {
+    if (provider && createdResource) await provider.deleteResource(input.connectorType === "SOURCE" ? "source" : "destination", createdResource.id).catch(() => undefined);
     const code = error instanceof Error ? error.message : "PROVIDER_RESOURCE_CREATE_FAILED";
     return NextResponse.json({ error: "PROVIDER_RESOURCE_CREATE_FAILED", code: code.startsWith("AIRBYTE_") ? code : "PROVIDER_REQUEST_FAILED" }, { status: 502 });
+  }
   }
 }

@@ -68,7 +68,7 @@ export async function POST(request: NextRequest, { params }: Context) {
         data: { workspaceId, name: input.name, description: input.description, providerDeploymentId: input.providerDeploymentId, externalId: remote.id, sourceConnectionId: source.id, destinationConnectionId: destination.id, schedule: input.schedule, status: "ACTIVE" },
         select: { id: true, name: true, status: true, externalId: true, createdAt: true },
       });
-      await writeAuditEvent({ workspaceId, actorUserId: user.id, action: "pipeline.created", resourceType: "pipeline", resourceId: pipeline.id });
+      await writeAuditEvent({ workspaceId, actorUserId: user.id, action: "pipeline.created", resourceType: "pipeline", resourceId: pipeline.id }).catch(() => undefined);
       return NextResponse.json({ pipeline }, { status: 201 });
     } catch (error) {
       await provider.deleteConnection(remote.id).catch(() => undefined);
