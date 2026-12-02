@@ -75,13 +75,17 @@ export class AirbyteProvider implements DataIntegrationProvider {
       headers: { accept: "application/json", ...(init.body ? { "content-type": "application/json" } : {}), ...(init.headers ?? {}), authorization: `Bearer ${token}` },
     });
     let response = await send(await this.accessToken());
-    if (response.status === 401 && this.mode === "CLOUD") response = await send(await this.accessToken(true));
+    if (response.status === 401 && !this.credentials.apiToken) response = await send(await this.accessToken(true));
     if (!response.ok) throw new AirbyteApiError(response.status, `AIRBYTE_HTTP_${response.status}`);
     if (response.status === 204) return undefined as T;
     return await response.json() as T;
   }
 
   async testConnection(): Promise<ProviderHealth> {
+    if (this.mode === "SELF_MANAGED") {
+      await this.request<ListResponse>("/sources?limit=1");
+      return { healthy: true, provider: "airbyte", workspaceId: this.workspaceId, workspaceName: "Self-managed Airbyte", checkedAt: new Date().toISOString() };
+    }
     const workspace = await this.request<ProviderWorkspace>(`/workspaces/${encodeURIComponent(this.workspaceId)}`);
     return { healthy: true, provider: "airbyte", workspaceId: workspace.id ?? this.workspaceId, workspaceName: workspace.name, checkedAt: new Date().toISOString() };
   }
