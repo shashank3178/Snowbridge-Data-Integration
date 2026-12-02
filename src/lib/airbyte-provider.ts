@@ -8,10 +8,13 @@ export async function getWorkspaceAirbyteProvider(workspaceId: string, deploymen
     select: { id: true, mode: true, externalWorkspaceId: true, baseUrl: true, credentialsCiphertext: true, credentialsIv: true, credentialsAuthTag: true, credentialKeyVersion: true },
   });
   if (!deployment) throw new Error("PROVIDER_DEPLOYMENT_NOT_FOUND");
-  const credentials = decryptAirbyteCredentials({
-    ciphertext: deployment.credentialsCiphertext, iv: deployment.credentialsIv,
-    authTag: deployment.credentialsAuthTag, keyVersion: deployment.credentialKeyVersion,
-  });
+  const credentials = deployment.mode === "MANAGED_CLOUD"
+    ? { clientId: process.env.AIRBYTE_MANAGED_CLIENT_ID ?? "", clientSecret: process.env.AIRBYTE_MANAGED_CLIENT_SECRET ?? "" }
+    : decryptAirbyteCredentials({
+        ciphertext: deployment.credentialsCiphertext, iv: deployment.credentialsIv,
+        authTag: deployment.credentialsAuthTag, keyVersion: deployment.credentialKeyVersion,
+      });
+  if (!credentials.clientId || !credentials.clientSecret) throw new Error("AIRBYTE_CREDENTIALS_NOT_CONFIGURED");
   if (deployment.mode === "SELF_MANAGED") {
     return new SelfHostedAirbyteProvider(deployment.externalWorkspaceId, credentials, deployment.baseUrl);
   }
