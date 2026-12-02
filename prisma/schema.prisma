@@ -209,3 +209,10 @@ model UsageRecord {
 
   @@index([workspaceId, metric, periodStart])
 }
+
+model RateLimitBucket {
+  key     String   @id
+  count   Int      @default(0)
+  resetAt DateTime
+  @@index([resetAt])
+}
