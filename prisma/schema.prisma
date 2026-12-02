@@ -147,6 +147,7 @@ model Pipeline {
   updatedAt             DateTime       @updatedAt
 
   @@index([workspaceId, status])
+  @@unique([providerDeploymentId, externalId])
 }
 
 model PipelineRun {
@@ -164,6 +165,7 @@ model PipelineRun {
 
   @@index([pipelineId, createdAt])
   @@index([status, createdAt])
+  @@index([providerJobId])
 }
 
 model ApiKey {
