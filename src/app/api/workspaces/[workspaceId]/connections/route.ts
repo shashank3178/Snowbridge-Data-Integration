@@ -5,6 +5,7 @@ import { getCurrentUser } from "@/lib/current-user";
 import { requireWorkspaceMembership, requireWorkspaceRole } from "@/lib/tenant";
 import { getWorkspaceAirbyteProvider } from "@/lib/airbyte-provider";
 import { writeAuditEvent } from "@/lib/audit";
+import { consumeRateLimit } from "@/lib/rate-limit";
 
 type Context = { params: Promise<{ workspaceId: string }> };
 const createSchema = z.object({
@@ -37,6 +38,8 @@ export async function POST(request: NextRequest, { params }: Context) {
   catch { return NextResponse.json({ error: "WORKSPACE_ACCESS_DENIED" }, { status: 403 }); }
   const parsed = createSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "INVALID_INPUT", details: parsed.error.flatten() }, { status: 400 });
+  const rate = await consumeRateLimit(`connections:create:${user.id}`, 20, 60_000);
+  if (!rate.allowed) return NextResponse.json({ error: "RATE_LIMITED", retryAfterSeconds: rate.retryAfterSeconds }, { status: 429 });
   const input = parsed.data;
   try {
     const provider = await getWorkspaceAirbyteProvider(workspaceId, input.providerDeploymentId);

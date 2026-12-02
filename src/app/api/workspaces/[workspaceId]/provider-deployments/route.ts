@@ -5,6 +5,7 @@ import { encryptAirbyteCredentials } from "@/lib/airbyte-credentials";
 import { getCurrentUser } from "@/lib/current-user";
 import { requireWorkspaceMembership, requireWorkspaceRole } from "@/lib/tenant";
 import { validateSelfHostedAirbyteUrl } from "@/lib/airbyte-provider";
+import { checkWorkspaceQuota } from "@/lib/plans";
 
 type Context = { params: Promise<{ workspaceId: string }> };
 const schema = z.discriminatedUnion("mode", [
@@ -35,6 +36,8 @@ export async function POST(request: NextRequest, { params }: Context) {
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "INVALID_INPUT", details: parsed.error.flatten() }, { status: 400 });
 
+  const quota = await checkWorkspaceQuota(workspaceId, "provider_deployments");
+  if (!quota.allowed) return NextResponse.json({ error: "PLAN_QUOTA_EXCEEDED", quota }, { status: 402 });
   try {
     const input = parsed.data;
     const baseUrl = input.mode === "CLOUD" ? "https://api.airbyte.com" : validateSelfHostedAirbyteUrl(input.baseUrl).origin;

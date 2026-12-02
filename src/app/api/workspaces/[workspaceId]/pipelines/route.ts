@@ -5,6 +5,8 @@ import { getCurrentUser } from "@/lib/current-user";
 import { requireWorkspaceMembership, requireWorkspaceRole } from "@/lib/tenant";
 import { getWorkspaceAirbyteProvider } from "@/lib/airbyte-provider";
 import { writeAuditEvent } from "@/lib/audit";
+import { checkWorkspaceQuota } from "@/lib/plans";
+import { consumeRateLimit } from "@/lib/rate-limit";
 
 type Context = { params: Promise<{ workspaceId: string }> };
 const schema = z.object({
@@ -39,6 +41,10 @@ export async function POST(request: NextRequest, { params }: Context) {
   catch { return NextResponse.json({ error: "WORKSPACE_ACCESS_DENIED" }, { status: 403 }); }
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "INVALID_INPUT", details: parsed.error.flatten() }, { status: 400 });
+  const quota = await checkWorkspaceQuota(workspaceId, "pipelines");
+  if (!quota.allowed) return NextResponse.json({ error: "PLAN_QUOTA_EXCEEDED", quota }, { status: 402 });
+  const rate = await consumeRateLimit(`pipelines:create:${user.id}`, 10, 60_000);
+  if (!rate.allowed) return NextResponse.json({ error: "RATE_LIMITED", retryAfterSeconds: rate.retryAfterSeconds }, { status: 429 });
   const input = parsed.data;
   if (input.sourceConnectionId === input.destinationConnectionId) return NextResponse.json({ error: "SOURCE_AND_DESTINATION_MUST_DIFFER" }, { status: 400 });
   const connections = await db.connection.findMany({

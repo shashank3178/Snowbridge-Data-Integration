@@ -39,6 +39,7 @@ Choose a strong local password when prompted. If your PostgreSQL installation us
 3. Configure Auth0 values in `.env`. Generate the credential encryption key with `openssl rand -base64 32` and set `AIRBYTE_CREDENTIALS_ENCRYPTION_KEY`. Do not commit `.env` or real credentials.
 4. Install dependencies: `npm install`.
 5. Generate the Prisma client: `npm run db:generate`.
+6. Optionally seed an owner workspace: set `SEED_AUTH0_SUB` and `SEED_USER_EMAIL` to an Auth0 user who has signed in at least once, then run `npm run db:seed`.
 6. Apply committed migrations: `npm run db:deploy` (use `npm run db:migrate` when creating a new local migration).
 7. Start the web app: `npm run dev`.
 8. In a second terminal, start the PostgreSQL-backed background worker: `npm run worker`.
@@ -70,7 +71,7 @@ The API encrypts credentials using AES-256-GCM before saving them. The encryptio
 
 Test the deployment with `POST /api/workspaces/{workspaceId}/provider-deployments/{deploymentId}/test`. List connector definitions with `GET /api/workspaces/{workspaceId}/provider-deployments/{deploymentId}/connectors`.
 
-Self-managed mode is represented in the data model but is not enabled by the API yet. It will be enabled after outbound URL/SSRF protections and self-managed authentication behavior are implemented.
+Self-managed deployments are supported through the same provider interface. Configure `AIRBYTE_SELF_HOSTED_ALLOWED_HOSTS` as a comma-separated exact-host allowlist; only HTTPS origins are accepted (HTTP is permitted for `localhost` only when explicitly enabled). The self-managed public API token is encrypted at rest. Do not allow arbitrary customer URLs: keep the allowlist operator-controlled.
 
 ## Security requirements
 Resolve authenticated workspace membership at every service boundary before accessing tenant-owned data. Never trust client-provided workspace IDs. Keep Auth0, Airbyte, and Stripe credentials server-side. Store API keys only as hashes and display plaintext once at creation. Verify webhook signatures and avoid logging credentials or connector secrets.
@@ -85,3 +86,14 @@ Resolve authenticated workspace membership at every service boundary before acce
 7. API key lifecycle, audit trail, admin operations, automated tests, production hardening
 
 **Status:** incremental foundation and first Airbyte Cloud integration milestone. This is not production-ready; review the repository audit and complete the roadmap before production use.
+
+## Workspace operations and testing
+
+- Manage members at `GET/POST /api/workspaces/{workspaceId}/members` and update/remove them at `/members/{userId}`. Only workspace owners can grant or change administrator roles; the last owner cannot be removed.
+- Create provider resources through `POST /api/workspaces/{workspaceId}/connections` with `connectorType`, `providerDeploymentId`, `connectorDefinitionId`, and connector `configuration`. Connector secrets are sent to Airbyte and are not persisted in Snowbridge.
+- Create pipelines through `POST /api/workspaces/{workspaceId}/pipelines`, trigger a run through `POST /pipelines/{pipelineId}/sync`, and read run history through `GET /pipelines/{pipelineId}/runs`.
+- Workspace quotas are enforced by the API. Defaults are free (2 pipelines, 1 provider, 100 successful syncs/month), pro (25, 10, 5,000), and enterprise (effectively unlimited). Adjust `src/lib/plans.ts` and Stripe price metadata before selling plans.
+- Platform administrators listed in `PLATFORM_ADMIN_AUTH0_SUBJECTS` can read `GET /api/admin/overview`.
+- Health check verifies PostgreSQL; monitor the worker process separately with your process supervisor.
+
+Run `npm run typecheck`, `npm run lint`, and `npm test` before review. CI runs Prisma migrations against a disposable PostgreSQL service.
