@@ -11,6 +11,46 @@ const MAX_TRIGGER_ATTEMPTS = 3;
 const MAX_POLL_ATTEMPTS = 8;
 const retryDelay = (attempt: number) => Math.min(90_000, 5_000 * 2 ** attempt);
 
+async function reconcilePipelines() {
+  const deployments = await prisma.providerDeployment.findMany({
+    where: { status: "ACTIVE" },
+    select: { id: true, workspaceId: true },
+  });
+  for (const deployment of deployments) {
+    try {
+      const provider = await getWorkspaceAirbyteProvider(deployment.workspaceId, deployment.id);
+      const remoteConnections = await provider.listConnections();
+      const byId = new Map(remoteConnections.map(connection => [connection.id, connection]));
+      const pipelines = await prisma.pipeline.findMany({
+        where: { workspaceId: deployment.workspaceId, providerDeploymentId: deployment.id, status: { not: "DELETED" } },
+        select: { id: true, name: true, externalId: true, status: true },
+      });
+      for (const pipeline of pipelines) {
+        const remote = pipeline.externalId ? byId.get(pipeline.externalId) : undefined;
+        const nextStatus = !remote ? "DRAFT"
+          : remote.status === "active" ? "ACTIVE"
+          : remote.status === "inactive" ? "PAUSED"
+          : remote.status === "deprecated" ? "DRAFT"
+          : pipeline.status;
+        if (nextStatus !== pipeline.status) {
+          await prisma.pipeline.updateMany({ where: { id: pipeline.id, workspaceId: deployment.workspaceId }, data: { status: nextStatus } });
+          await prisma.notification.create({
+            data: {
+              workspaceId: deployment.workspaceId,
+              type: "PIPELINE_RECONCILED",
+              title: "Pipeline state synchronized",
+              message: remote ? `Pipeline "${pipeline.name}" was updated to match its Airbyte connection state.` : `Pipeline "${pipeline.name}" no longer exists in Airbyte and was moved to draft.`,
+              metadata: { pipelineId: pipeline.id, providerStatus: remote?.status ?? "missing" },
+            },
+          }).catch(() => undefined);
+        }
+      }
+    } catch {
+      // A provider outage must not stop reconciliation for other workspaces or the worker.
+    }
+  }
+}
+
 async function main() {
   if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is required for the PostgreSQL job worker");
   const boss = new PgBoss({ connectionString: process.env.DATABASE_URL });
@@ -27,6 +67,8 @@ async function main() {
   await heartbeat();
   const heartbeatTimer = setInterval(() => { heartbeat().catch(error => console.error("Worker heartbeat update failed", error)); }, 30_000);
   heartbeatTimer.unref();
+  const reconcileTimer = setInterval(() => { reconcilePipelines().catch(() => undefined); }, 5 * 60_000);
+  reconcileTimer.unref();
 
   await boss.work<PipelineJob>("pipeline-runs", async jobs => {
     for (const job of jobs) {
@@ -115,6 +157,7 @@ async function main() {
   console.info("Snowbridge PostgreSQL-backed worker started");
   const shutdown = async () => {
     clearInterval(heartbeatTimer);
+    clearInterval(reconcileTimer);
     await boss.stop({ graceful: true, timeout: 10_000 });
     await prisma.$disconnect();
     process.exit(0);
