@@ -35,7 +35,7 @@ export async function enqueuePipelineRun(pipelineId: string, workspaceId: string
 export async function enqueuePipelineRunPoll(workspaceId: string, runId: string, delayMs = 20_000, attempt = 0, pollCount = 0) {
   const boss = await getQueue();
   const id = await boss.send("pipeline-run-polls", { workspaceId, runId, attempt, pollCount } satisfies PollJob, {
-    startAfter: new Date(Date.now() + delayMs), retryLimit: 0, singletonKey: `${runId}:${attempt}`,
+    startAfter: new Date(Date.now() + delayMs), retryLimit: 0, singletonKey: `${runId}:${attempt}:${pollCount}`,
   });
   if (!id) throw new Error("PIPELINE_POLL_ENQUEUE_FAILED");
   return { id };
