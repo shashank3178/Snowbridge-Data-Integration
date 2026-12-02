@@ -82,4 +82,13 @@ describe("Airbyte provider adapters", () => {
     });
   });
 
+  it("normalizes Airbyte's snake_case connection IDs when listing connections", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ access_token: "token", expires_in: 180 })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ connection_id: "conn-snake", name: "Warehouse sync", sourceId: "src", destinationId: "dst", status: "active", schedule: { scheduleType: "manual" } }] })));
+    vi.stubGlobal("fetch", fetchMock);
+    const provider = new AirbyteProvider("w1", { clientId: "id", clientSecret: "secret" });
+    await expect(provider.listConnections()).resolves.toMatchObject([{ id: "conn-snake", name: "Warehouse sync", sourceId: "src", destinationId: "dst", status: "active" }]);
+  });
+
 });
