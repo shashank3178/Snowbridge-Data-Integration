@@ -95,6 +95,7 @@ export interface DataIntegrationProvider {
   createSource(input: CreateProviderResourceInput): Promise<ProviderResource>;
   createDestination(input: CreateProviderResourceInput): Promise<ProviderResource>;
   testResource(type: ConnectorType, resourceId: string): Promise<{ ok: boolean; message?: string }>;
+  deleteResource(type: ConnectorType, resourceId: string): Promise<void>;
   listConnections(): Promise<ProviderConnection[]>;
   createConnection(input: CreateProviderConnectionInput): Promise<ProviderConnection>;
   updateConnection(connectionId: string, input: Partial<CreateProviderConnectionInput> & { status?: "active" | "inactive" }): Promise<ProviderConnection>;

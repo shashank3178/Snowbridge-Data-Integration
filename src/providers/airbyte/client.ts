@@ -115,6 +115,11 @@ export class AirbyteProvider implements DataIntegrationProvider {
   createSource(input: CreateProviderResourceInput) { return this.createResource("source", input); }
   createDestination(input: CreateProviderResourceInput) { return this.createResource("destination", input); }
 
+  async deleteResource(type: ConnectorType, resourceId: string): Promise<void> {
+    const path = type === "source" ? "sources" : "destinations";
+    await this.request<void>(`/${path}/${encodeURIComponent(resourceId)}`, { method: "DELETE" });
+  }
+
   async testResource(type: ConnectorType, resourceId: string): Promise<{ ok: boolean; message?: string }> {
     const path = type === "source" ? "sources" : "destinations";
     const result = await this.request<Json>(`/${path}/check_connection`, { method: "POST", body: JSON.stringify({ [type === "source" ? "sourceId" : "destinationId"]: resourceId }) });
