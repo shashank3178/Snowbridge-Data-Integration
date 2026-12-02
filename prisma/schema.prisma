@@ -42,6 +42,7 @@ enum RunStatus {
 }
 
 enum ProviderDeploymentMode {
+  MANAGED_CLOUD
   CLOUD
   SELF_MANAGED
 }

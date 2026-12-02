@@ -48,6 +48,14 @@ Open `http://localhost:3000`. Health check: `GET /api/health`.
 
 The queue uses the same PostgreSQL database configured by `DATABASE_URL`; pg-boss creates and manages its own queue tables when the application/worker starts.
 
+## Airbyte provider deployment modes
+
+- `MANAGED_CLOUD`: Snowbridge provisions a dedicated Airbyte Cloud workspace using `AIRBYTE_MANAGED_CLIENT_ID`, `AIRBYTE_MANAGED_CLIENT_SECRET`, and optionally `AIRBYTE_MANAGED_ORGANIZATION_ID`. The customer does not supply Airbyte credentials.
+- `CLOUD`: a workspace owner connects an existing customer-managed Airbyte Cloud workspace using that workspace's application credentials.
+- `SELF_MANAGED`: a workspace owner connects an operator-allowlisted customer-hosted Airbyte deployment over HTTPS with its application credentials. Configure `AIRBYTE_SELF_HOSTED_ALLOWED_HOSTS` with exact hostnames.
+
+Each Snowbridge workspace receives its own managed Airbyte workspace; do not configure one shared Airbyte workspace for multiple Snowbridge tenants.
+
 ## Airbyte Cloud setup
 
 Create an Airbyte application in the Airbyte UI and obtain its client ID and client secret. In Snowbridge, an OWNER or ADMIN can register a Cloud deployment for their workspace by sending:
