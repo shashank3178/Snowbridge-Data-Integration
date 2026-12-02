@@ -48,7 +48,7 @@ export class AirbyteProvider implements DataIntegrationProvider {
     if (!workspaceId.trim()) throw new Error("AIRBYTE_WORKSPACE_ID_REQUIRED");
     this.mode = mode;
     if (mode === "CLOUD" && (!credentials.clientId || !credentials.clientSecret)) throw new Error("AIRBYTE_CREDENTIALS_NOT_CONFIGURED");
-    if (mode === "SELF_MANAGED" && !credentials.apiToken) throw new Error("AIRBYTE_API_TOKEN_REQUIRED");
+    if (mode === "SELF_MANAGED" && !credentials.apiToken && (!credentials.clientId || !credentials.clientSecret)) throw new Error("AIRBYTE_CREDENTIALS_NOT_CONFIGURED");
   }
 
   getCapabilities(): ProviderCapabilities { return { ...capabilities }; }

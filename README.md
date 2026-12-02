@@ -39,12 +39,12 @@ Choose a strong local password when prompted. If your PostgreSQL installation us
 3. Configure Auth0 values in `.env`. Generate the credential encryption key with `openssl rand -base64 32` and set `AIRBYTE_CREDENTIALS_ENCRYPTION_KEY`. Do not commit `.env` or real credentials.
 4. Install dependencies: `npm install`.
 5. Generate the Prisma client: `npm run db:generate`.
-6. Optionally seed an owner workspace: set `SEED_AUTH0_SUB` and `SEED_USER_EMAIL` to an Auth0 user who has signed in at least once, then run `npm run db:seed`.
 6. Apply committed migrations: `npm run db:deploy` (use `npm run db:migrate` when creating a new local migration).
-7. Start the web app: `npm run dev`.
-8. In a second terminal, start the PostgreSQL-backed background worker: `npm run worker`.
+7. Optionally seed an owner workspace: set `SEED_AUTH0_SUB` and `SEED_USER_EMAIL` to an Auth0 user who has signed in at least once, then run `npm run db:seed`.
+8. Start the web app: `npm run dev`.
+9. In a second terminal, start the PostgreSQL-backed background worker: `npm run worker`.
 
-Open `http://localhost:3000`. Health check: `GET /api/health`.
+Open `http://localhost:3000`. Health check: `GET /api/health` (returns degraded until the worker heartbeat is fresh).
 
 The queue uses the same PostgreSQL database configured by `DATABASE_URL`; pg-boss creates and manages its own queue tables when the application/worker starts.
 
@@ -79,21 +79,20 @@ The API encrypts credentials using AES-256-GCM before saving them. The encryptio
 
 Test the deployment with `POST /api/workspaces/{workspaceId}/provider-deployments/{deploymentId}/test`. List connector definitions with `GET /api/workspaces/{workspaceId}/provider-deployments/{deploymentId}/connectors`.
 
-Self-managed deployments are supported through the same provider interface. Configure `AIRBYTE_SELF_HOSTED_ALLOWED_HOSTS` as a comma-separated exact-host allowlist; only HTTPS origins are accepted (HTTP is permitted for `localhost` only when explicitly enabled). The self-managed public API token is encrypted at rest. Do not allow arbitrary customer URLs: keep the allowlist operator-controlled.
+Self-managed deployments are supported through the same provider interface. Configure `AIRBYTE_SELF_HOSTED_ALLOWED_HOSTS` as a comma-separated exact-host allowlist; only HTTPS origins are accepted (HTTP is permitted for `localhost` only when explicitly enabled). Self-managed Airbyte application client IDs and secrets are encrypted at rest. Do not allow arbitrary customer URLs: keep the allowlist operator-controlled.
 
 ## Security requirements
 Resolve authenticated workspace membership at every service boundary before accessing tenant-owned data. Never trust client-provided workspace IDs. Keep Auth0, Airbyte, and Stripe credentials server-side. Store API keys only as hashes and display plaintext once at creation. Verify webhook signatures and avoid logging credentials or connector secrets.
 
-## Roadmap
-1. Foundation, local development, and workspace-scoped provider deployments
-2. Airbyte Cloud connectivity and connector catalog
-3. Source/destination creation, connection configuration, and sync orchestration
-4. Self-managed Airbyte support behind the same provider interface
-5. Run history, observability, notifications, usage metering
-6. Stripe plans, subscriptions, quotas, billing portal
-7. API key lifecycle, audit trail, admin operations, automated tests, production hardening
+## Implementation status
+- Foundation, migrations, local seed, Auth0 and PostgreSQL-backed pg-boss: implemented; verify on your local PostgreSQL.
+- Provider contract, managed Cloud workspace provisioning, customer-managed Cloud, allowlisted self-managed Airbyte: implemented; verify with Airbyte test workspaces.
+- Connector catalog, schema-driven connector setup, source/destination creation, pipeline lifecycle and sync execution: implemented as an alpha workflow; verify against your Airbyte API version.
+- Run polling, history, notifications, audit, usage, quotas, rate limits and admin overview: implemented as initial operational foundations.
+- Stripe checkout, portal and idempotent webhook state handling: implemented; requires Stripe test credentials and configured products.
+- Production security review, alert delivery, backups/restore drills, tenant-isolation penetration tests, provider API-version compatibility, and live end-to-end test evidence remain before production.
 
-**Status:** incremental foundation and first Airbyte Cloud integration milestone. This is not production-ready; review the repository audit and complete the roadmap before production use.
+**Status:** testable alpha. Do not use for production data until the operational and security verification checklist is complete.
 
 ## Workspace operations and testing
 
@@ -114,3 +113,19 @@ Run `npm run typecheck`, `npm run lint`, and `npm test` before review. CI runs P
 4. Verify all provider deployments use version 2 before removing version 1 from the keyring. Keep the old key available until database backups encrypted with it have expired.
 
 The legacy single-key variable remains supported as version 1 for existing installations.
+
+## Backup and restore
+
+Create a PostgreSQL backup before applying migrations:
+
+```bash
+pg_dump --format=custom --no-owner --file=snowbridge-$(date +%F).dump "$DATABASE_URL"
+```
+
+Restore into an empty database with:
+
+```bash
+pg_restore --clean --if-exists --no-owner --dbname="$DATABASE_URL" snowbridge-YYYY-MM-DD.dump
+```
+
+Back up `AIRBYTE_CREDENTIALS_ENCRYPTION_KEYS` separately from the database. A database backup without the matching encryption key versions cannot recover provider credentials. Test restore procedures regularly and keep secrets in a dedicated secret manager in production.
