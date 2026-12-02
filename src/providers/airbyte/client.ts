@@ -88,12 +88,18 @@ export class AirbyteProvider implements DataIntegrationProvider {
 
   private async definitions(type: ConnectorType): Promise<ProviderConnectorDefinition[]> {
     const plural = type === "source" ? "sources" : "destinations";
-    const result = await this.request<ListResponse>(`/workspaces/${encodeURIComponent(this.workspaceId)}/definitions/${plural}`);
-    return (result.data ?? []).flatMap(item => {
-      const id = asString(item.id ?? item.definitionId ?? item.sourceDefinitionId ?? item.destinationDefinitionId);
-      const name = asString(item.name);
-      return id && name ? [{ id, name, connectorType: type, documentationUrl: asString(item.documentationUrl) || undefined, dockerRepository: asString(item.dockerRepository) || undefined, dockerImageTag: asString(item.dockerImageTag) || undefined }] : [];
-    });
+    const all: ProviderConnectorDefinition[] = [];
+    for (let offset = 0; offset < 5_000; offset += 100) {
+      const result = await this.request<ListResponse>(`/workspaces/${encodeURIComponent(this.workspaceId)}/definitions/${plural}?limit=100&offset=${offset}`);
+      const page = (result.data ?? []).flatMap(item => {
+        const id = asString(item.id ?? item.definitionId ?? item.sourceDefinitionId ?? item.destinationDefinitionId);
+        const name = asString(item.name);
+        return id && name ? [{ id, name, connectorType: type, documentationUrl: asString(item.documentationUrl) || undefined, dockerRepository: asString(item.dockerRepository) || undefined, dockerImageTag: asString(item.dockerImageTag) || undefined }] : [];
+      });
+      all.push(...page);
+      if ((result.data ?? []).length < 100) break;
+    }
+    return all;
   }
   listSourceDefinitions() { return this.definitions("source"); }
   listDestinationDefinitions() { return this.definitions("destination"); }
