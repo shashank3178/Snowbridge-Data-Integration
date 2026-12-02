@@ -12,7 +12,7 @@ describe("Airbyte provider adapters", () => {
     const provider = new AirbyteProvider("workspace-1", { clientId: "client-id", clientSecret: "client-secret" });
     await expect(provider.testConnection()).resolves.toMatchObject({ healthy: true, provider: "airbyte", workspaceId: "workspace-1", workspaceName: "Analytics" });
     expect(fetchMock).toHaveBeenNthCalledWith(1, "https://api.airbyte.com/v1/applications/token", expect.objectContaining({ method: "POST" }));
-    expect(fetchMock).toHaveBeenNthCalledWith(2, "https://api.airbyte.com/v1/workspaces/workspace-1", expect.objectContaining({ method: "GET" }));
+    expect(fetchMock).toHaveBeenNthCalledWith(2, "https://api.airbyte.com/v1/workspaces/workspace-1", expect.objectContaining({ headers: expect.objectContaining({ accept: "application/json" }) }));
   });
 
   it("refreshes an expired Cloud token once after a 401", async () => {
