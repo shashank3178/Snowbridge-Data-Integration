@@ -28,12 +28,15 @@ describe("Airbyte provider adapters", () => {
   });
 
   it("uses a bearer token and the self-managed public API base path", async () => {
-    const fetchMock = vi.fn().mockResolvedValueOnce(new Response(JSON.stringify({ data: [{ workspaceId: "default", name: "Local Airbyte" }] })));
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ access_token: "local-token", expires_in: 180 })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ workspaceId: "default", name: "Local Airbyte" })));
     vi.stubGlobal("fetch", fetchMock);
-    const provider = new SelfHostedAirbyteProvider("default", "local-api-token", "https://airbyte.example.com");
+    const provider = new SelfHostedAirbyteProvider("default", { clientId: "local-id", clientSecret: "local-secret" }, "https://airbyte.example.com");
     await provider.testConnection().catch(() => undefined);
-    expect(fetchMock).toHaveBeenCalledWith("https://airbyte.example.com/api/public/v1/workspaces/default", expect.objectContaining({
-      headers: expect.objectContaining({ authorization: "Bearer local-api-token" }),
+    expect(fetchMock).toHaveBeenNthCalledWith(1, "https://airbyte.example.com/api/public/v1/applications/token", expect.objectContaining({ method: "POST" }));
+    expect(fetchMock).toHaveBeenNthCalledWith(2, "https://airbyte.example.com/api/public/v1/workspaces/default", expect.objectContaining({
+      headers: expect.objectContaining({ authorization: "Bearer local-token" }),
     }));
   });
 

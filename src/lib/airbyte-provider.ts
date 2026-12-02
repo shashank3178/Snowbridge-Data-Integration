@@ -13,7 +13,7 @@ export async function getWorkspaceAirbyteProvider(workspaceId: string, deploymen
     authTag: deployment.credentialsAuthTag, keyVersion: deployment.credentialKeyVersion,
   });
   if (deployment.mode === "SELF_MANAGED") {
-    return new SelfHostedAirbyteProvider(deployment.externalWorkspaceId, credentials.clientSecret, deployment.baseUrl);
+    return new SelfHostedAirbyteProvider(deployment.externalWorkspaceId, credentials, deployment.baseUrl);
   }
   return new AirbyteProvider(
     deployment.externalWorkspaceId, credentials,

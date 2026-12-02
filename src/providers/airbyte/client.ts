@@ -54,7 +54,8 @@ export class AirbyteProvider implements DataIntegrationProvider {
   getCapabilities(): ProviderCapabilities { return { ...capabilities }; }
 
   private async accessToken(forceRefresh = false): Promise<string> {
-    if (this.mode === "SELF_MANAGED") return this.credentials.apiToken!;
+    if (this.mode === "SELF_MANAGED" && this.credentials.apiToken) return this.credentials.apiToken;
+    if (!this.credentials.clientId || !this.credentials.clientSecret) throw new Error("AIRBYTE_CREDENTIALS_NOT_CONFIGURED");
     if (!forceRefresh && this.token && this.token.expiresAt > Date.now() + 30_000) return this.token.value;
     const response = await this.fetcher(`${this.baseUrl}/applications/token`, {
       method: "POST", headers: { "content-type": "application/json", accept: "application/json" },
@@ -156,9 +157,9 @@ export class AirbyteProvider implements DataIntegrationProvider {
 
 /** Self-managed Airbyte public API adapter. Use an API token and a trusted HTTPS URL. */
 export class SelfHostedAirbyteProvider extends AirbyteProvider {
-  constructor(workspaceId: string, apiToken: string, baseUrl: string, fetcher: FetchLike = fetch) {
+  constructor(workspaceId: string, credentials: { clientId: string; clientSecret: string }, baseUrl: string, fetcher: FetchLike = fetch) {
     const normalized = baseUrl.replace(/\/+$/, "");
     if (!/^https:\/\//i.test(normalized) && !/^http:\/\/localhost(?::\d+)?$/i.test(normalized)) throw new Error("SELF_HOSTED_AIRBYTE_REQUIRES_HTTPS");
-    super(workspaceId, { apiToken }, `${normalized}/api/public/v1`, fetcher, "SELF_MANAGED");
+    super(workspaceId, credentials, `${normalized}/api/public/v1`, fetcher, "SELF_MANAGED");
   }
 }
