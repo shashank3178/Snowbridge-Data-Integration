@@ -101,3 +101,35 @@ export async function POST(request: NextRequest, { params }: Context) {
     return NextResponse.json({ error: "PROVIDER_DEPLOYMENT_SAVE_FAILED" }, { status: 500 });
   }
 }
+
+export async function PATCH(request: NextRequest, { params }: Context) {
+  const user = await getCurrentUser();
+  if (!user) return NextResponse.json({ error: "UNAUTHENTICATED" }, { status: 401 });
+  const { workspaceId } = await params;
+  try { await requireWorkspaceRole(user.id, workspaceId, ["OWNER", "ADMIN"]); }
+  catch { return NextResponse.json({ error: "WORKSPACE_ACCESS_DENIED" }, { status: 403 }); }
+  const body = z.discriminatedUnion("mode", [
+    z.object({ mode: z.literal("CLOUD"), clientId: z.string().min(1).max(500), clientSecret: z.string().min(1).max(2000) }),
+    z.object({ mode: z.literal("SELF_MANAGED"), baseUrl: z.string().url().optional(), clientId: z.string().min(1).max(500), clientSecret: z.string().min(1).max(2000) }),
+  ]).safeParse(await request.json().catch(() => null));
+  if (!body.success) return NextResponse.json({ error: "INVALID_INPUT", details: body.error.flatten() }, { status: 400 });
+  const { deploymentId } = await params as { workspaceId: string; deploymentId: string };
+  const existing = await db.providerDeployment.findFirst({ where: { id: deploymentId, workspaceId }, select: { id: true, mode: true, baseUrl: true } });
+  if (!existing) return NextResponse.json({ error: "PROVIDER_DEPLOYMENT_NOT_FOUND" }, { status: 404 });
+  if (existing.mode === "MANAGED_CLOUD") return NextResponse.json({ error: "MANAGED_CLOUD_CREDENTIALS_ARE_OPERATOR_MANAGED" }, { status: 409 });
+  if (existing.mode !== body.data.mode) return NextResponse.json({ error: "PROVIDER_MODE_CANNOT_BE_CHANGED" }, { status: 409 });
+  try {
+    const baseUrl = body.data.mode === "SELF_MANAGED" && body.data.baseUrl ? validateSelfHostedAirbyteUrl(body.data.baseUrl).origin : existing.baseUrl;
+    const encrypted = encryptAirbyteCredentials({ clientId: body.data.clientId, clientSecret: body.data.clientSecret });
+    const deployment = await db.providerDeployment.update({
+      where: { id: deploymentId },
+      data: { baseUrl, credentialsCiphertext: encrypted.ciphertext, credentialsIv: encrypted.iv, credentialsAuthTag: encrypted.authTag, credentialKeyVersion: encrypted.keyVersion, status: "PENDING", lastVerifiedAt: null, lastError: null },
+      select: { id: true, name: true, mode: true, status: true, updatedAt: true },
+    });
+    await writeAuditEvent({ workspaceId, actorUserId: user.id, action: "provider_deployment.credentials_rotated", resourceType: "provider_deployment", resourceId: deploymentId });
+    return NextResponse.json({ deployment });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : "CREDENTIAL_ROTATION_FAILED";
+    return NextResponse.json({ error: code.startsWith("SELF_HOSTED") ? code : "CREDENTIAL_ROTATION_FAILED" }, { status: 400 });
+  }
+}

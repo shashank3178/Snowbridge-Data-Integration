@@ -49,18 +49,22 @@ async function main() {
       const run = await prisma.pipelineRun.findFirst({ where: { id: runId, pipeline: { workspaceId } }, include: { pipeline: true } });
       if (!run || !run.providerJobId || ["SUCCEEDED", "FAILED", "CANCELLED"].includes(run.status)) continue;
       if (!run.pipeline.providerDeploymentId) throw new Error("PIPELINE_PROVIDER_CONFIGURATION_MISSING");
+      if (Date.now() - run.createdAt.getTime() > 24 * 60 * 60 * 1000) {
+        await prisma.pipelineRun.update({ where: { id: runId }, data: { status: "FAILED", finishedAt: new Date(), error: "AIRBYTE_JOB_POLL_TIMEOUT" } });
+        return;
+      }
       const provider = await getWorkspaceAirbyteProvider(workspaceId, run.pipeline.providerDeploymentId);
       const remote = await provider.getJob(run.providerJobId);
       const now = new Date();
       if (remote.status === "succeeded") {
-        await prisma.pipelineRun.update({ where: { id: runId }, data: { status: "SUCCEEDED", providerJobStatus: remote.status, finishedAt: now, lastPolledAt: now, recordsRead: BigInt(remote.recordsRead ?? 0), recordsWritten: BigInt(remote.recordsWritten ?? 0), logs: remote.raw as object ?? undefined } });
+        await prisma.pipelineRun.update({ where: { id: runId }, data: { status: "SUCCEEDED", providerJobStatus: remote.status, finishedAt: now, lastPolledAt: now, recordsRead: BigInt(remote.recordsRead ?? 0), recordsWritten: BigInt(remote.recordsWritten ?? 0), logs: { providerJobId: remote.id, providerStatus: remote.status, polledAt: now.toISOString() } } });
         await recordUsage({ workspaceId, metric: "successful_sync_runs", quantity: 1n, periodStart: new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)), idempotencyKey: `pipeline-run:${runId}:success` });
         await prisma.notification.create({ data: { workspaceId, type: "PIPELINE_SUCCEEDED", title: "Pipeline run completed", message: `Pipeline "${run.pipeline.name}" completed successfully.`, metadata: { pipelineId: run.pipelineId, runId } } });
       } else if (remote.status === "failed" || remote.status === "cancelled") {
-        await prisma.pipelineRun.update({ where: { id: runId }, data: { status: remote.status === "failed" ? "FAILED" : "CANCELLED", providerJobStatus: remote.status, finishedAt: now, lastPolledAt: now, error: remote.error?.slice(0, 500) ?? "AIRBYTE_JOB_FAILED", logs: remote.raw as object ?? undefined } });
+        await prisma.pipelineRun.update({ where: { id: runId }, data: { status: remote.status === "failed" ? "FAILED" : "CANCELLED", providerJobStatus: remote.status, finishedAt: now, lastPolledAt: now, error: "AIRBYTE_JOB_FAILED", logs: { providerJobId: remote.id, providerStatus: remote.status, polledAt: now.toISOString() } } });
         await prisma.notification.create({ data: { workspaceId, type: "PIPELINE_FAILED", title: "Pipeline run failed", message: `Pipeline "${run.pipeline.name}" did not complete successfully.`, metadata: { pipelineId: run.pipelineId, runId } } });
       } else {
-        await prisma.pipelineRun.update({ where: { id: runId }, data: { providerJobStatus: remote.status, lastPolledAt: now, logs: remote.raw as object ?? undefined } });
+        await prisma.pipelineRun.update({ where: { id: runId }, data: { providerJobStatus: remote.status, lastPolledAt: now, logs: { providerJobId: remote.id, providerStatus: remote.status, polledAt: now.toISOString() } } });
         await enqueuePipelineRunPoll(workspaceId, runId);
       }
     }
