@@ -138,8 +138,22 @@ export class AirbyteProvider implements DataIntegrationProvider {
   }
 
   async listConnections(): Promise<ProviderConnection[]> {
-    const result = await this.request<ListResponse>(`/connections?workspaceIds=${encodeURIComponent(this.workspaceId)}&limit=100`);
-    return (result.data ?? []).map(item => ({ id: asString(item.connectionId), name: asString(item.name), sourceId: asString(item.sourceId), destinationId: asString(item.destinationId), status: connectionStatus(item.status), schedule: item.schedule as Json | undefined, raw: item })).filter(item => item.id);
+    const all: ProviderConnection[] = [];
+    for (let offset = 0; offset < 5_000; offset += 100) {
+      const result = await this.request<ListResponse>(`/connections?workspaceIds=${encodeURIComponent(this.workspaceId)}&limit=100&offset=${offset}`);
+      const page = (result.data ?? []).map(item => ({
+        id: asString(item.connectionId ?? item.connection_id),
+        name: asString(item.name),
+        sourceId: asString(item.sourceId),
+        destinationId: asString(item.destinationId),
+        status: connectionStatus(item.status),
+        schedule: item.schedule as Json | undefined,
+        raw: item,
+      })).filter(item => item.id);
+      all.push(...page);
+      if ((result.data ?? []).length < 100) break;
+    }
+    return all;
   }
 
   async createConnection(input: CreateProviderConnectionInput): Promise<ProviderConnection> {
