@@ -41,7 +41,7 @@ describe("Airbyte provider adapters", () => {
   });
 
   it("rejects an insecure self-hosted URL", () => {
-    expect(() => new SelfHostedAirbyteProvider("default", "token", "http://airbyte.example.com")).toThrow("SELF_HOSTED_AIRBYTE_REQUIRES_HTTPS");
+    expect(() => new SelfHostedAirbyteProvider("default", { clientId: "id", clientSecret: "secret" }, "http://airbyte.example.com")).toThrow("SELF_HOSTED_AIRBYTE_REQUIRES_HTTPS");
   });
 
   it("normalizes connector definitions from Airbyte", async () => {

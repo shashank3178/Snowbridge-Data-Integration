@@ -1,34 +1,33 @@
-# Repository audit — 2026-12-02
+# Repository audit and implementation record — 2026-12-02
 
-Audited ref: `feat/snowbridge-foundation` at `879d43b3a3cb7ebf762d0cecc453f6751f368a81`.
-Pull request: #1, open and draft, targeting `main`.
+Audited branch: `feat/snowbridge-foundation` (feature branch; `main` is not modified).
+Pull request: #1, open draft PR targeting `main`.
 
-## Existing foundation
+## Baseline findings
 
-- Next.js App Router, React, TypeScript, Tailwind, Prisma, PostgreSQL.
-- Workspace membership and role helpers; tenant-scoped connection and pipeline routes.
-- Auth0 user resolution and middleware foundation.
-- pg-boss queue and worker process.
-- Initial Airbyte adapter and Stripe foundations.
+The repository started as a Next.js/Prisma/PostgreSQL scaffold with workspace membership helpers, a basic Auth0 integration, a minimal Airbyte adapter, Stripe endpoints, and a pg-boss queue whose worker only acknowledged jobs. It lacked actual Airbyte resource provisioning, a provider-neutral execution contract, self-managed deployment support, end-to-end sync orchestration, operational notifications, complete membership management, quota enforcement, and robust test/migration coverage.
 
-## Findings and gaps
+## Changes implemented in this iteration
 
-1. The Airbyte adapter uses older/non-current API endpoint shapes for connector definitions and has no per-deployment workspace context.
-2. Its `testConnection` method returns success for any non-empty input and does not call Airbyte.
-3. Provider credentials are environment-only; there is no workspace-owned deployment record or encrypted credential storage.
-4. The worker currently acknowledges pipeline jobs but does not create run records or invoke Airbyte.
-5. Prisma schema has no provider deployment model; there are no committed Prisma migrations in the repository tree.
-6. The existing tests are a small initial suite and do not exercise Airbyte API behavior, credential handling, or provider isolation.
+- Expanded the provider contract to cover health/capabilities, connector catalogs/specifications, source/destination provisioning, connection lifecycle, sync triggers, and job polling.
+- Added Airbyte Cloud and self-managed adapters. Self-managed URLs require an operator-controlled exact-host allowlist and HTTPS; the adapter uses Airbyte application credentials.
+- Added Snowbridge-managed Cloud workspace provisioning with a dedicated Airbyte workspace per Snowbridge workspace, plus customer-managed Cloud and self-managed deployment registration.
+- Encrypted provider credentials with AES-256-GCM and added versioned keyring support plus a credential re-encryption command.
+- Added tenant-aware database relationships and composite foreign keys to prevent pipelines referencing another workspace's connections; added provider/job/notification/Stripe event/rate-limit models and migrations.
+- Added workspace membership APIs and owner/admin role protections, including last-owner safeguards.
+- Added connector resource creation, connection checks, pipeline creation/pause/resume/delete, sync triggering, run history, pg-boss job processing and provider job polling.
+- Added notifications, platform admin overview, Stripe event idempotency and subscription state handling, plan limits, usage reporting, and PostgreSQL-backed rate limiting.
+- Added local seed instructions, CI migration validation against PostgreSQL, and provider/credential/tenant tests.
 
-## First implementation scope
+## Deliberate constraints and remaining verification
 
-- Add workspace-scoped Airbyte deployment metadata for Cloud and future self-managed mode.
-- Encrypt client credentials with AES-256-GCM using a separately configured 32-byte key.
-- Implement real Airbyte Cloud token acquisition and workspace connectivity verification.
-- Add tenant-protected deployment create/list/test endpoints.
-- Keep self-managed mode represented in the schema, but do not enable arbitrary self-managed URLs until outbound URL/SSRF controls are implemented.
-- Keep connector discovery and connection creation as follow-on increments.
+- Airbyte remains responsible for actual data transfer; Snowbridge creates and monitors Airbyte resources.
+- Connector specification and connection-check endpoints must be validated against the exact Airbyte deployment/API version in the target environment. Connector configuration forms are represented by the API contract; no universal form can safely assume all connector schemas are flat.
+- Self-managed deployment hostnames must be explicitly allowlisted by the platform operator. Production deployments should additionally enforce outbound egress policy and DNS/IP controls at the network layer.
+- Managed Cloud provisioning requires a dedicated Airbyte application with workspace-creation permissions and, for multi-organization accounts, `AIRBYTE_MANAGED_ORGANIZATION_ID`.
+- Stripe price IDs, webhook secrets, Auth0 configuration, Airbyte credentials, and encryption key material are environment-specific and must be supplied before those integrations can be exercised.
+- The application is a testable alpha foundation, not a certified production service. Real Airbyte/Stripe integration tests require customer credentials and live test workspaces.
 
-## Validation status
+## Validation
 
-This audit was performed against repository contents and GitHub metadata. No local install, Prisma migration, lint, typecheck, or test command was run in this environment. CI is configured to run those checks on the pull request.
+GitHub Actions is configured to run Prisma validation/generation, apply all migrations to PostgreSQL 16, type-check, lint, and run Vitest. Check the latest run on the feature branch before treating validation as complete. No claim is made here that unobserved local or live-service tests passed.
