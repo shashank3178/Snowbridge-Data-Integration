@@ -1,0 +1,272 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  BUILDER
+  VIEWER
+}
+
+enum ConnectionKind {
+  SOURCE
+  DESTINATION
+}
+
+enum ConnectionStatus {
+  PENDING
+  ACTIVE
+  ERROR
+  DISABLED
+}
+
+enum PipelineStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  DELETED
+}
+
+enum RunStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+enum ProviderDeploymentMode {
+  MANAGED_CLOUD
+  CLOUD
+  SELF_MANAGED
+}
+
+enum ProviderDeploymentStatus {
+  PENDING
+  ACTIVE
+  ERROR
+}
+
+model User {
+  id         String       @id @default(cuid())
+  auth0Id    String       @unique
+  email      String       @unique
+  name       String?
+  avatarUrl  String?
+  memberships Membership[]
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+}
+
+model Workspace {
+  id                    String               @id @default(cuid())
+  name                  String
+  slug                  String               @unique
+  stripeCustomerId      String?              @unique
+  stripeSubscriptionId  String?
+  planKey               String               @default("free")
+  subscriptionStatus    String               @default("inactive")
+  currentPeriodEnd      DateTime?
+  memberships           Membership[]
+  connections           Connection[]
+  pipelines             Pipeline[]
+  apiKeys               ApiKey[]
+  auditLogs             AuditLog[]
+  usageRecords          UsageRecord[]
+  providerDeployments   ProviderDeployment[]
+  stripeEvents          StripeEvent[]
+  notifications         Notification[]
+  createdAt             DateTime             @default(now())
+  updatedAt             DateTime             @updatedAt
+}
+
+model Membership {
+  id          String        @id @default(cuid())
+  userId      String
+  workspaceId String
+  role        WorkspaceRole @default(VIEWER)
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdAt   DateTime      @default(now())
+
+  @@unique([userId, workspaceId])
+  @@index([workspaceId, role])
+}
+
+model ProviderDeployment {
+  id                     String                   @id @default(cuid())
+  workspaceId            String
+  name                   String
+  mode                   ProviderDeploymentMode    @default(CLOUD)
+  baseUrl                String                   @default("https://api.airbyte.com")
+  externalWorkspaceId    String
+  credentialsCiphertext  String
+  credentialsIv          String
+  credentialsAuthTag     String
+  credentialKeyVersion   Int                      @default(1)
+  status                 ProviderDeploymentStatus @default(PENDING)
+  lastVerifiedAt         DateTime?
+  lastError              String?
+  workspace              Workspace                @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  connections            Connection[]
+  pipelines              Pipeline[]
+  createdAt              DateTime                 @default(now())
+  updatedAt              DateTime                 @updatedAt
+
+  @@unique([id, workspaceId])
+  @@unique([workspaceId, name])
+  @@index([workspaceId, status])
+}
+
+model Connection {
+  id          String           @id @default(cuid())
+  workspaceId String
+  name        String
+  provider    String
+  providerDeploymentId String?
+  connectorType ConnectionKind @default(SOURCE)
+  connectorDefinitionId String?
+  externalId  String?
+  status      ConnectionStatus @default(PENDING)
+  configuration Json?
+  workspace   Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  providerDeployment ProviderDeployment? @relation(fields: [providerDeploymentId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  sourcePipelines Pipeline[]   @relation("SourceConnection")
+  destinationPipelines Pipeline[] @relation("DestinationConnection")
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([workspaceId, status])
+  @@unique([id, workspaceId])
+}
+
+model Pipeline {
+  id                    String         @id @default(cuid())
+  workspaceId           String
+  name                  String
+  description           String?
+  status                PipelineStatus @default(DRAFT)
+  sourceConnectionId    String
+  destinationConnectionId String
+  providerDeploymentId String?
+  externalId            String?
+  schedule              String?
+  workspace             Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  providerDeployment    ProviderDeployment? @relation(fields: [providerDeploymentId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  sourceConnection      Connection     @relation("SourceConnection", fields: [sourceConnectionId, workspaceId], references: [id, workspaceId])
+  destinationConnection Connection     @relation("DestinationConnection", fields: [destinationConnectionId, workspaceId], references: [id, workspaceId])
+  runs                  PipelineRun[]
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  @@index([workspaceId, status])
+  @@unique([providerDeploymentId, externalId])
+}
+
+model PipelineRun {
+  id            String    @id @default(cuid())
+  pipelineId    String
+  status        RunStatus @default(QUEUED)
+  startedAt     DateTime?
+  finishedAt    DateTime?
+  recordsRead   BigInt    @default(0)
+  recordsWritten BigInt   @default(0)
+  error         String?
+  metadata      Json?
+  providerJobId String?
+  providerJobStatus String?
+  lastPolledAt DateTime?
+  logs Json?
+  pipeline      Pipeline  @relation(fields: [pipelineId], references: [id], onDelete: Cascade)
+  createdAt     DateTime  @default(now())
+
+  @@index([pipelineId, createdAt])
+  @@index([status, createdAt])
+  @@index([providerJobId])
+}
+
+model ApiKey {
+  id          String    @id @default(cuid())
+  workspaceId String
+  name        String
+  prefix      String
+  hash        String    @unique
+  lastUsedAt  DateTime?
+  expiresAt   DateTime?
+  revokedAt   DateTime?
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId, revokedAt])
+}
+
+model AuditLog {
+  id          String    @id @default(cuid())
+  workspaceId String
+  actorUserId String?
+  action      String
+  resourceType String
+  resourceId  String?
+  metadata    Json?
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@index([workspaceId, createdAt])
+  @@index([workspaceId, action, createdAt])
+}
+
+model UsageRecord {
+  id             String    @id @default(cuid())
+  workspaceId    String
+  metric         String
+  quantity       BigInt
+  periodStart    DateTime
+  idempotencyKey String    @unique
+  metadata       Json?
+  workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdAt      DateTime  @default(now())
+
+  @@index([workspaceId, metric, periodStart])
+}
+
+model RateLimitBucket {
+  key     String   @id
+  count   Int      @default(0)
+  resetAt DateTime
+  @@index([resetAt])
+}
+
+model StripeEvent {
+  id          String   @id
+  type        String
+  workspaceId String?
+  processedAt DateTime?
+  createdAt   DateTime @default(now())
+  workspace   Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  @@index([workspaceId, createdAt])
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  workspaceId String
+  type        String
+  title       String
+  message     String
+  readAt      DateTime?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  @@index([workspaceId, readAt, createdAt])
+}
+
+model WorkerHeartbeat {
+  name       String   @id
+  lastSeenAt DateTime
+  metadata   Json?
+}

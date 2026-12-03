@@ -1,0 +1,1 @@
+ALTER TYPE "ProviderDeploymentMode" ADD VALUE IF NOT EXISTS 'MANAGED_CLOUD';
